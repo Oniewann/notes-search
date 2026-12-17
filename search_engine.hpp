@@ -1,5 +1,7 @@
 #pragma once
 
+#include "note_store.hpp"
+
 #include <cstddef>
 #include <iosfwd>
 #include <map>
@@ -7,10 +9,8 @@
 #include <string>
 #include <vector>
 
-#include "note_store.hpp"
-
 struct SearchResult {
-    int note_id = 0;
+    int noteId = 0;
     double score = 0.0;
 };
 
@@ -23,42 +23,45 @@ struct SearchQuery {
 };
 
 // Разбирает запрос консоли, включая кавычки и фильтры --tag, --from и --to.
-SearchQuery parse_search_query(const std::string& input);
+SearchQuery ParseSearchQuery(const std::string& iInput);
 
 using SearchIndex = std::map<std::string, std::map<int, std::size_t>>;
 using TermMatches = std::map<std::string, double>;
 
-class SearchStrategy {
+class ISearchStrategy {
 public:
-    virtual ~SearchStrategy() = default;
-    virtual TermMatches match(const std::string& term, const SearchIndex& index) const = 0;
+    virtual ~ISearchStrategy() = default;
+    virtual TermMatches Match(const std::string& iTerm, const SearchIndex& iIndex) const = 0;
 };
 
 class SearchEngine {
 public:
-    static constexpr char cache_version[] = "notes-index-v1";
+    static constexpr char CACHE_VERSION[] = "notes-index-v1";
 
-    explicit SearchEngine(const NoteStore& store);
+    explicit SearchEngine(const NoteStore& iStore);
 
     // Обновляет или удаляет записи индекса для одной изменённой заметки.
-    void refresh(int id);
-    void rebuild();
-    void add_strategy(std::unique_ptr<SearchStrategy> strategy);
+    void RefreshNote(int iId);
+    void RebuildIndex();
+    void AddStrategy(std::unique_ptr<ISearchStrategy> ipStrategy);
 
-    std::vector<SearchResult> search(const std::string& query, std::size_t limit = 10) const;
-    std::vector<SearchResult> search(const SearchQuery& query, std::size_t limit = 10) const;
-    std::size_t vocabulary_size() const { return postings_.size(); }
+    std::vector<SearchResult> Search(const std::string& iQuery, std::size_t iLimit = 10) const;
+    std::vector<SearchResult> Search(const SearchQuery& iQuery, std::size_t iLimit = 10) const;
+    std::size_t GetVocabularySize() const
+    {
+        return _postings.size();
+    }
 
     // Кэш проверяется по содержимому хранилища и версии формата.
-    // При несовпадении load_index возвращает false, а старый индекс остаётся доступен.
-    void save_index(std::ostream& out) const;
-    bool load_index(std::istream& in);
+    // При несовпадении LoadIndex возвращает false, а старый индекс остаётся доступен.
+    void SaveIndex(std::ostream& oOutput) const;
+    bool LoadIndex(std::istream& iInput);
 
 private:
-    const NoteStore& store_;
+    const NoteStore& _store;
     // Слово -> id заметки -> взвешенная частота.
-    SearchIndex postings_;
+    SearchIndex _postings;
     // id заметки -> слова, которые потребуется убрать при изменении.
-    std::map<int, std::vector<std::string>> document_terms_;
-    std::vector<std::unique_ptr<SearchStrategy>> strategies_;
+    std::map<int, std::vector<std::string>> _documentTerms;
+    std::vector<std::unique_ptr<ISearchStrategy>> _strategies;
 };

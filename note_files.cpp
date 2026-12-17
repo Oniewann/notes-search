@@ -20,116 +20,148 @@ namespace {
 
 class DirectoryLock {
 public:
-    explicit DirectoryLock(const fs::path& path) {
-        fd_ = ::open(path.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-        if (fd_ == -1) throw std::system_error(errno, std::generic_category(), path.string());
-        if (::flock(fd_, LOCK_EX | LOCK_NB) == -1) {
+    explicit DirectoryLock(const fs::path& iPath)
+    {
+        _descriptor = ::open(iPath.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        if (_descriptor == -1) {
+            throw std::system_error(errno, std::generic_category(), iPath.string());
+        }
+        if (::flock(_descriptor, LOCK_EX | LOCK_NB) == -1) {
             const int error = errno;
-            ::close(fd_);
-            throw std::system_error(error, std::generic_category(), "не удалось занять каталог " + path.string());
+            ::close(_descriptor);
+            throw std::system_error(error, std::generic_category(),
+                                    "не удалось занять каталог " + iPath.string());
         }
     }
 
-    ~DirectoryLock() { ::close(fd_); }
+    ~DirectoryLock()
+    {
+        ::close(_descriptor);
+    }
     DirectoryLock(const DirectoryLock&) = delete;
     DirectoryLock& operator=(const DirectoryLock&) = delete;
 
 private:
-    int fd_;
+    int _descriptor;
 };
 
-std::string serialize(const NoteStore& store) {
+std::string SerializeStore(const NoteStore& iStore)
+{
     std::ostringstream data;
-    store.save(data);
+    iStore.Save(data);
     return data.str();
 }
 
-template <typename Write>
-void save_atomically(const fs::path& path, Write write) {
+template <typename Write> void SaveAtomically(const fs::path& iPath, Write iWrite)
+{
     std::ostringstream data;
-    write(data);
+    iWrite(data);
     const std::string contents = data.str();
-    std::string temp_path = path.string() + ".XXXXXX";
-    const int fd = mkstemp(temp_path.data());
-    if (fd == -1) throw std::system_error(errno, std::generic_category(), path.string());
+    std::string tempPath = iPath.string() + ".XXXXXX";
+    const int fd = mkstemp(tempPath.data());
+    if (fd == -1) {
+        throw std::system_error(errno, std::generic_category(), iPath.string());
+    }
 
     try {
-        std::FILE* out = ::fdopen(fd, "wb");
-        if (!out) {
+        std::FILE* pFile = ::fdopen(fd, "wb");
+        if (!pFile) {
             const int error = errno;
             ::close(fd);
-            throw std::system_error(error, std::generic_category(), temp_path);
+            throw std::system_error(error, std::generic_category(), tempPath);
         }
-        const auto written = std::fwrite(contents.data(), 1, contents.size(), out);
-        const int result = std::fclose(out);
+        const auto written = std::fwrite(contents.data(), 1, contents.size(), pFile);
+        const int result = std::fclose(pFile);
         if (written != contents.size() || result != 0) {
-            throw std::runtime_error("не удалось записать " + path.string());
+            throw std::runtime_error("не удалось записать " + iPath.string());
         }
 
-        const auto status = fs::symlink_status(path);
-        if (fs::is_regular_file(status)) fs::permissions(temp_path, status.permissions() & fs::perms::all);
-        fs::rename(temp_path, path);
+        const auto status = fs::symlink_status(iPath);
+        if (fs::is_regular_file(status)) {
+            fs::permissions(tempPath, status.permissions() & fs::perms::all);
+        }
+        fs::rename(tempPath, iPath);
     } catch (...) {
         std::error_code ignored;
-        fs::remove(temp_path, ignored);
+        fs::remove(tempPath, ignored);
         throw;
     }
 }
 
-fs::path cache_path(fs::path path) {
-    path += ".index";
-    return path;
+fs::path GetCachePath(fs::path iPath)
+{
+    iPath += ".index";
+    return iPath;
 }
 
-}  // namespace
+} // namespace
 
-fs::path notes_path(const fs::path& path) {
-    if (!fs::exists(fs::symlink_status(path))) return fs::absolute(path);
-    auto resolved = fs::canonical(path);
+fs::path ResolveNotesPath(const fs::path& iPath)
+{
+    if (!fs::exists(fs::symlink_status(iPath))) {
+        return fs::absolute(iPath);
+    }
+    auto resolved = fs::canonical(iPath);
     if (!fs::is_regular_file(resolved)) {
-        throw std::runtime_error("ожидался обычный файл заметок: " + path.string());
+        throw std::runtime_error("ожидался обычный файл заметок: " + iPath.string());
     }
     return resolved;
 }
 
-void load_notes(const fs::path& path, NoteStore& store) {
-    const auto status = fs::symlink_status(path);
-    if (!fs::exists(status)) return;
-    if (!fs::is_regular_file(status)) throw std::runtime_error("ожидался обычный файл заметок: " + path.string());
-    std::ifstream in(path, std::ios::binary);
-    if (!in) throw std::runtime_error("не удалось открыть файл заметок " + path.string());
-    store.load(in);
+void LoadNotes(const fs::path& iPath, NoteStore& oStore)
+{
+    const auto status = fs::symlink_status(iPath);
+    if (!fs::exists(status)) {
+        return;
+    }
+    if (!fs::is_regular_file(status)) {
+        throw std::runtime_error("ожидался обычный файл заметок: " + iPath.string());
+    }
+    std::ifstream in(iPath, std::ios::binary);
+    if (!in) {
+        throw std::runtime_error("не удалось открыть файл заметок " + iPath.string());
+    }
+    oStore.Load(in);
 }
 
-void save_notes(const fs::path& path, const NoteStore& previous, const NoteStore& proposed) {
-    const DirectoryLock lock(path.parent_path());
+void SaveNotes(const fs::path& iPath, const NoteStore& iPrevious, const NoteStore& iProposed)
+{
+    const DirectoryLock lock(iPath.parent_path());
     NoteStore current;
-    load_notes(path, current);
-    if (serialize(current) != serialize(previous)) {
+    LoadNotes(iPath, current);
+    if (SerializeStore(current) != SerializeStore(iPrevious)) {
         throw std::runtime_error("файл заметок изменился. Откройте его заново перед сохранением");
     }
-    save_atomically(path, [&proposed](std::ostream& out) { proposed.save(out); });
+    SaveAtomically(iPath, [&iProposed](std::ostream& out) { iProposed.Save(out); });
 }
 
-bool load_cache(const fs::path& path, SearchEngine& search) {
-    const auto cache = cache_path(path);
+bool LoadCache(const fs::path& iPath, SearchEngine& ioSearch)
+{
+    const auto cache = GetCachePath(iPath);
     std::error_code error;
-    if (!fs::is_regular_file(fs::symlink_status(cache, error))) return false;
+    if (!fs::is_regular_file(fs::symlink_status(cache, error))) {
+        return false;
+    }
     std::ifstream in(cache, std::ios::binary);
-    return in && search.load_index(in);
+    return in && ioSearch.LoadIndex(in);
 }
 
-void save_cache(const fs::path& path, const SearchEngine& search) {
-    const auto cache = cache_path(path);
+void SaveCache(const fs::path& iPath, const SearchEngine& iSearch)
+{
+    const auto cache = GetCachePath(iPath);
     const auto status = fs::symlink_status(cache);
     if (fs::exists(status)) {
-        if (!fs::is_regular_file(status)) return;
+        if (!fs::is_regular_file(status)) {
+            return;
+        }
         std::ifstream in(cache, std::ios::binary);
         std::string version;
         constexpr std::string_view prefix = "notes-index-";
-        if (!std::getline(in, version) || version.compare(0, prefix.size(), prefix) != 0) return;
+        if (!std::getline(in, version) || version.compare(0, prefix.size(), prefix) != 0) {
+            return;
+        }
     }
-    save_atomically(cache, [&search](std::ostream& out) { search.save_index(out); });
+    SaveAtomically(cache, [&iSearch](std::ostream& out) { iSearch.SaveIndex(out); });
 }
 
-}  // namespace files
+} // namespace files

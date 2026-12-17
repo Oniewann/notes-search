@@ -23,24 +23,31 @@ struct Note {
 class NoteStore {
 public:
     // Бросает std::invalid_argument, если заголовок пустой или тег содержит запятую / управляющие символы.
-    int add(const std::string& title, const std::string& body, const std::vector<std::string>& tags = {},
-            std::time_t created = std::time(nullptr));
+    int Add(const std::string& iTitle, const std::string& iBody, const std::vector<std::string>& iTags = {},
+            std::time_t iCreated = std::time(nullptr));
 
-    bool update(int id, const std::string& title, const std::string& body, const std::vector<std::string>& tags);
-    bool remove(int id);
+    bool Update(int iId, const std::string& iTitle, const std::string& iBody,
+                const std::vector<std::string>& iTags);
+    bool Remove(int iId);
 
-    const Note* find(int id) const;
-    const std::map<int, Note>& all() const { return notes_; }
-    std::size_t size() const { return notes_.size(); }
+    const Note* Find(int iId) const;
+    const std::map<int, Note>& GetAll() const
+    {
+        return _notes;
+    }
+    std::size_t GetSize() const
+    {
+        return _notes.size();
+    }
 
-    void save(std::ostream& out) const;
+    void Save(std::ostream& oOutput) const;
     // Заменяет содержимое хранилища. Бросает std::runtime_error при ошибке формата
     // (в этом случае прежнее содержимое не меняется).
-    void load(std::istream& in);
+    void Load(std::istream& iInput);
 
 private:
-    static void validate(const std::string& title, const std::vector<std::string>& tags);
+    static void Validate(const std::string& iTitle, const std::vector<std::string>& iTags);
 
-    std::map<int, Note> notes_;
-    std::int64_t next_id_ = 1;
+    std::map<int, Note> _notes;
+    std::int64_t _nextId = 1;
 };

@@ -1,18 +1,18 @@
 #pragma once
 
-#include <filesystem>
-
 #include "note_store.hpp"
 #include "search_engine.hpp"
+
+#include <filesystem>
 
 namespace files {
 
 // Для существующего файла возвращает путь к самому файлу, включая разрешение симлинков.
-std::filesystem::path notes_path(const std::filesystem::path& path);
-void load_notes(const std::filesystem::path& path, NoteStore& store);
-void save_notes(const std::filesystem::path& path, const NoteStore& previous, const NoteStore& proposed);
+std::filesystem::path ResolveNotesPath(const std::filesystem::path& iPath);
+void LoadNotes(const std::filesystem::path& iPath, NoteStore& oStore);
+void SaveNotes(const std::filesystem::path& iPath, const NoteStore& iPrevious, const NoteStore& iProposed);
 
-bool load_cache(const std::filesystem::path& path, SearchEngine& search);
-void save_cache(const std::filesystem::path& path, const SearchEngine& search);
+bool LoadCache(const std::filesystem::path& iPath, SearchEngine& ioSearch);
+void SaveCache(const std::filesystem::path& iPath, const SearchEngine& iSearch);
 
-}  // namespace files
+} // namespace files

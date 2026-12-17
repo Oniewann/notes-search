@@ -1,0 +1,7 @@
+.DS_Store
+/notes_app
+/tests
+/notes.txt
+/personal_notes.txt
+*.dSYM/
+*.index
